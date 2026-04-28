@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI内容合规检查器 - Content Compliance Checker</title>
+<style>
+/* ========== RESET & BASE ========== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg-primary:#0a0e14;
+  --bg-secondary:#131820;
+  --bg-card:#181f2a;
+  --bg-card-hover:#1c2432;
+  --bg-input:#0f141d;
+  --border:#1e2a3a;
+  --border-active:#2a3a52;
+  --text-primary:#e4e8f0;
+  --text-secondary:#8899b4;
+  --text-muted:#5a6d88;
+  --accent:#3b82f6;
+  --accent-hover:#2563eb;
+  --accent-glow:rgba(59,130,246,0.25);
+  --danger:#ef4444;
+  --danger-glow:rgba(239,68,68,0.25);
+  --warning:#f59e0b;
+  --warning-glow:rgba(245,158,11,0.25);
+  --success:#10b981;
+  --success-glow:rgba(16,185,129,0.25);
+  --score-gradient-0:#ef4444;
+  --score-gradient-50:#f59e0b;
+  --score-gradient-100:#10b981;
+  --radius:12px;
+  --radius-sm:8px;
+  --shadow:0 4px 24px rgba(0,0,0,0.4);
+  --transition:0.25s cubic-bezier(0.4,0,0.2,1);
+}
+html{font-size:16px;scroll-behavior:smooth}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
+  background:var(--bg-primary);
+  color:var(--text-primary);
+  line-height:1.6;
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+}
+/* Background pattern */
+body::before{
+  content:'';
+  position:fixed;inset:0;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -20%,rgba(59,130,246,0.08),transparent),
+    radial-gradient(ellipse 60% 40% at 80% 80%,rgba(16,185,129,0.05),transparent);
+  pointer-events:none;z-index:0;
+}
+
+/* ========== SCROLLBAR ========== */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:var(--bg-primary)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--border-active)}
+
+/* ========== LAYOUT ========== */
+.app{position:relative;z-index:1;max-width:1100px;margin:0 auto;padding:24px 20px 80px}
+
+/* Header */
+.header{
+  text-align:center;
+  padding:40px 0 32px;
+  position:relative;
+}
+.header::after{
+  content:'';
+  display:block;
+  width:60px;height:3px;
+  background:linear-gradient(90deg,var(--accent),var(--success));
+  margin:20px auto 0;
+  border-radius:2px;
+}
+.header-icon{
+  width:56px;height:56px;
+  background:linear-gradient(135deg,var(--accent),#6366f1);
+  border-radius:16px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:28px;
+  margin-bottom:12px;
+  box-shadow:0 8px 24px var(--accent-glow);
+}
+.header h1{
+  font-size:2rem;font-weight:700;
+  background:linear-gradient(135deg,var(--text-primary),#b4c6e7);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+.header .subtitle{
+  color:var(--text-secondary);
+  font-size:0.95rem;margin-top:4px;
+}
+
+/* Tabs */
+.tabs{
+  display:flex;gap:4px;
+  background:var(--bg-card);
+  border-radius:var(--radius);
+  padding:4px;
+  margin-bottom:24px;
+  border:1px solid var(--border);
+}
+.tab-btn{
+  flex:1;
+  padding:10px 20px;
+  border:none;background:none;
+  color:var(--text-secondary);
+  font-size:0.9rem;font-weight:500;
+  cursor:pointer;
+  border-radius:var(--radius-sm);
+  transition:var(--transition);
+  display:flex;align-items:center;justify-content:center;
+  gap:8px;
+}
+.tab-btn:hover{color:var(--text-primary);background:var(--bg-card-hover)}
+.tab-btn.active{
+  background:var(--accent);
+  color:#fff;
+  box-shadow:0 2px 12px var(--accent-glow);
+}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* ========== CARDS ========== */
+.card{
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:24px;
+  margin-bottom:16px;
+  transition:var(--transition);
+}
+.card:hover{border-color:var(--border-active)}
+.card-header{
+  display:flex;align-items:center;gap:10px;
+  margin-bottom:16px;
+  padding-bottom:12px;
+  border-bottom:1px solid var(--border);
+}
+.card-header .icon{
+  width:36px;height:36px;
+  border-radius:10px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:18px;
+}
+.card-header h3{font-size:1.05rem;font-weight:600}
+.card-header .badge{
+  font-size:0.7rem;padding:3px 10px;
+  border-radius:20px;font-weight:600;
+  text-transform:uppercase;letter-spacing:0.5px;
+}
+
+/* ========== INPUT AREA ========== */
+.textarea-wrap{position:relative}
+textarea{
+  width:100%;min-height:200px;
+  background:var(--bg-input);
+  border:2px solid var(--border);
+  border-radius:var(--radius);
+  padding:16px;
+  color:var(--text-primary);
+  font-size:0.95rem;line-height:1.7;
+  resize:vertical;
+  font-family:inherit;
+  transition:var(--transition);
+  outline:none;
+}
+textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow)}
+textarea::placeholder{color:var(--text-muted)}
+.char-count{
+  text-align:right;color:var(--text-muted);
+  font-size:0.8rem;margin-top:6px;
+}
+
+/* Buttons */
+.btn{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:10px 20px;
+  border:none;border-radius:var(--radius-sm);
+  font-size:0.9rem;font-weight:600;
+  cursor:pointer;
+  transition:var(--transition);
+  font-family:inherit;
+  white-space:nowrap;
+}
+.btn-primary{
+  background:linear-gradient(135deg,var(--accent),#4f46e5);
+  color:#fff;
+  box-shadow:0 4px 16px var(--accent-glow);
+}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(59,130,246,0.35)}
+.btn-primary:active{transform:translateY(0)}
+.btn-primary:disabled{opacity:0.5;cursor:not-allowed;transform:none}
+.btn-outline{
+  background:transparent;
+  border:1.5px solid var(--border-active);
+  color:var(--text-secondary);
+}
+.btn-outline:hover{border-color:var(--accent);color:var(--accent);background:rgba(59,130,246,0.05)}
+.btn-sm{padding:6px 14px;font-size:0.8rem}
+.btn-group{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+
+/* ========== SCORE DISPLAY ========== */
+.result-area{display:none}
+.result-area.visible{display:block}
+
+.score-hero{
+  display:flex;align-items:center;gap:24px;
+  padding:24px;
+  border-radius:var(--radius);
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  margin-bottom:20px;
+}
+.score-circle{
+  width:120px;height:120px;min-width:120px;
+  border-radius:50%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  position:relative;
+  font-weight:800;
+}
+.score-circle::before{
+  content:'';
+  position:absolute;inset:-4px;
+  border-radius:50%;
+  padding:4px;
+  background:linear-gradient(135deg,var(--accent),transparent);
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+}
+.score-circle .score-num{
+  font-size:2.4rem;line-height:1;
+}
+.score-circle .score-label{
+  font-size:0.7rem;color:var(--text-muted);
+  margin-top:2px;
+}
+.score-info{flex:1}
+.score-info .risk-level{
+  font-size:1.2rem;font-weight:700;
+  display:inline-block;
+  padding:4px 14px;border-radius:20px;
+  margin-bottom:8px;
+}
+.risk-high{background:rgba(239,68,68,0.15);color:var(--danger)}
+.risk-medium{background:rgba(245,158,11,0.15);color:var(--warning)}
+.risk-low{background:rgba(16,185,129,0.15);color:var(--success)}
+.score-desc{color:var(--text-secondary);font-size:0.9rem;line-height:1.6}
+
+/* ========== METRICS GRID ========== */
+.metrics-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+  gap:16px;
+  margin-bottom:20px;
+}
+.metric-card{
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  padding:16px;
+}
+.metric-card .metric-label{
+  font-size:0.8rem;color:var(--text-muted);
+  margin-bottom:8px;
+  display:flex;justify-content:space-between;
+}
+.metric-card .metric-value{
+  font-size:1.5rem;font-weight:700;
+  margin-bottom:4px;
+}
+.metric-bar{
+  height:6px;
+  background:var(--bg-input);
+  border-radius:3px;
+  overflow:hidden;
+}
+.metric-bar-fill{
+  height:100%;border-radius:3px;
+  transition:width 0.8s cubic-bezier(0.4,0,0.2,1);
+}
+
+/* ========== AI LABEL SUGGESTIONS ========== */
+.label-cards{display:grid;gap:12px}
+.label-card{
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  padding:16px;
+  display:flex;gap:12px;
+  align-items:flex-start;
+}
+.label-card .label-icon{
+  width:40px;height:40px;min-width:40px;
+  border-radius:10px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:20px;
+}
+.label-card .label-content{flex:1}
+.label-card .label-title{
+  font-weight:600;font-size:0.95rem;
+  margin-bottom:4px;
+}
+.label-card .label-text{
+  color:var(--text-secondary);
+  font-size:0.85rem;line-height:1.5;
+  background:var(--bg-input);
+  border-radius:6px;
+  padding:10px 12px;
+  font-family:'SF Mono','Fira Code',monospace;
+  white-space:pre-wrap;word-break:break-all;
+  border:1px solid var(--border);
+}
+.label-card .copy-btn{
+  margin-top:8px;
+  font-size:0.75rem;
+}
+
+/* ========== DETAILS ========== */
+.detail-breakdown{
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  padding:16px;
+  margin-bottom:20px;
+}
+.detail-item{
+  display:flex;justify-content:space-between;
+  padding:8px 0;
+  border-bottom:1px solid rgba(30,42,58,0.5);
+  font-size:0.9rem;
+}
+.detail-item:last-child{border-bottom:none}
+.detail-item .detail-key{color:var(--text-muted)}
+.detail-item .detail-val{font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ========== BATCH ========== */
+.batch-areas{display:grid;gap:12px}
+.batch-area-item textarea{min-height:100px}
+.batch-controls{
+  display:flex;gap:10px;align-items:center;
+  margin-bottom:16px;
+}
+.batch-controls .batch-count{
+  color:var(--text-muted);font-size:0.85rem;
+  margin-left:auto;
+}
+.batch-results{display:grid;gap:12px}
+.batch-result-item{
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  padding:14px 16px;
+  display:flex;align-items:center;gap:16px;
+}
+.batch-result-item .batch-idx{color:var(--text-muted);font-size:0.8rem;min-width:24px}
+.batch-result-item .mini-score{
+  width:48px;height:48px;min-width:48px;
+  border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:1.1rem;
+}
+.batch-result-item .batch-info{flex:1}
+.batch-result-item .batch-info .batch-preview{
+  color:var(--text-secondary);font-size:0.8rem;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:300px;
+}
+.batch-result-item .batch-risk{
+  font-size:0.75rem;padding:2px 10px;
+  border-radius:12px;font-weight:600;
+}
+
+/* ========== HISTORY ========== */
+.history-list{display:grid;gap:8px}
+.history-item{
+  display:flex;align-items:center;gap:16px;
+  padding:14px 16px;
+  background:var(--bg-secondary);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  cursor:pointer;
+  transition:var(--transition);
+}
+.history-item:hover{background:var(--bg-card-hover);border-color:var(--border-active)}
+.history-item .hist-score{
+  width:44px;height:44px;min-width:44px;
+  border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:0.95rem;
+}
+.history-item .hist-info{flex:1;min-width:0}
+.history-item .hist-preview{
+  font-size:0.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.history-item .hist-meta{
+  font-size:0.75rem;color:var(--text-muted);
+  margin-top:2px;
+}
+.history-item .hist-actions{display:flex;gap:6px}
+.empty-state{
+  text-align:center;padding:48px 20px;
+  color:var(--text-muted);
+}
+.empty-state .empty-icon{font-size:48px;margin-bottom:12px;opacity:0.5}
+.clear-btn{color:var(--danger)!important}
+
+/* ========== DRAG UPLOAD ZONE ========== */
+.drop-zone{
+  border:2px dashed var(--border);
+  border-radius:var(--radius);
+  padding:32px;
+  text-align:center;
+  color:var(--text-muted);
+  cursor:pointer;
+  transition:var(--transition);
+  margin-bottom:16px;
+}
+.drop-zone:hover,.drop-zone.dragover{
+  border-color:var(--accent);
+  background:rgba(59,130,246,0.05);
+  color:var(--accent);
+}
+.drop-zone .drop-icon{font-size:36px;margin-bottom:8px}
+.drop-zone .drop-text{font-size:0.9rem}
+
+/* ========== TOAST ========== */
+.toast-container{
+  position:fixed;top:24px;right:24px;
+  z-index:9999;
+  display:flex;flex-direction:column;
+  gap:8px;
+}
+.toast{
+  padding:12px 20px;
+  border-radius:var(--radius-sm);
+  background:var(--bg-card);
+  border:1px solid var(--border-active);
+  color:var(--text-primary);
+  font-size:0.85rem;
+  box-shadow:var(--shadow);
+  animation:slideIn 0.3s ease;
+  display:flex;align-items:center;gap:8px;
+}
+.toast.success{border-color:var(--success);background:rgba(16,185,129,0.1)}
+.toast.error{border-color:var(--danger);background:rgba(239,68,68,0.1)}
+@keyframes slideIn{
+  from{transform:translateX(100%);opacity:0}
+  to{transform:translateX(0);opacity:1}
+}
+@keyframes slideOut{
+  from{transform:translateX(0);opacity:1}
+  to{transform:translateX(100%);opacity:0}
+}
+
+/* ========== MODAL ========== */
+.modal-overlay{
+  position:fixed;inset:0;
+  background:rgba(0,0,0,0.7);
+  z-index:1000;
+  display:flex;align-items:center;justify-content:center;
+  animation:fadeIn 0.2s ease;
+}
+.modal{
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:24px;
+  max-width:700px;width:90%;
+  max-height:80vh;
+  overflow-y:auto;
+  box-shadow:var(--shadow);
+}
+.modal h3{margin-bottom:16px}
+.modal pre{
+  background:var(--bg-input);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  padding:16px;
+  font-size:0.85rem;
+  white-space:pre-wrap;
+  color:var(--text-secondary);
+  max-height:50vh;overflow-y:auto;
+}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* ========== RESPONSIVE ========== */
+@media(max-width:768px){
+  .app{padding:16px 12px 60px}
+  .header h1{font-size:1.5rem}
+  .score-hero{flex-direction:column;text-align:center}
+  .metrics-grid{grid-template-columns:1fr}
+  .batch-result-item{flex-wrap:wrap}
+  .tabs{flex-direction:column}
+}
+/* ========== ANIMATED GAUGE ========== */
+@keyframes gaugePulse{
+  0%,100%{transform:scale(1)}
+  50%{transform:scale(1.02)}
+}
+.score-circle.animate{animation:gaugePulse 1.5s ease-in-out}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Header -->
+  <header class="header">
+    <div class="header-icon">🛡️</div>
+    <h1>AI内容合规检查器</h1>
+    <p class="subtitle">一键检测AI生成痕迹 · 生成合规标识建议 · 满足法规要求</p>
+  </header>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="single">
+      <span>🔍</span> 单次检测
+    </button>
+    <button class="tab-btn" data-tab="batch">
+      <span>📋</span> 批量检测
+    </button>
+    <button class="tab-btn" data-tab="history">
+      <span>📁</span> 检测历史
+    </button>
+  </div>
+
+  <!-- ========== SINGLE CHECK TAB ========== -->
+  <div class="tab-panel active" id="tab-single">
+    <div class="card">
+      <div class="card-header">
+        <div class="icon" style="background:rgba(59,130,246,0.15)">📝</div>
+        <h3>文本内容检测</h3>
+        <span class="badge" style="background:rgba(16,185,129,0.15);color:var(--success)">免费</span>
+      </div>
+      <div class="textarea-wrap">
+        <textarea id="single-textarea" placeholder="在此粘贴需要检测的文本内容...&#10;&#10;例如：粘贴一段AI生成的公众号文章、社交媒体文案、产品描述等，系统将分析AI痕迹程度并给出合规建议。&#10;&#10;最小检测长度：50字符" maxlength="50000"></textarea>
+        <div class="char-count"><span id="char-count">0</span> / 50,000 字符</div>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="btn-check" disabled>
+          <span>🔎</span> 开始检测
+        </button>
+        <button class="btn btn-outline" id="btn-clear" disabled>清空</button>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div class="result-area" id="result-area">
+      <!-- Score Hero -->
+      <div class="score-hero" id="score-hero">
+        <div class="score-circle" id="score-circle">
+          <span class="score-num" id="score-num">--</span>
+          <span class="score-label">合规分</span>
+        </div>
+        <div class="score-info">
+          <div class="risk-level" id="risk-level">--</div>
+          <div class="score-desc" id="score-desc"></div>
+        </div>
+      </div>
+
+      <!-- Metrics -->
+      <div class="metrics-grid" id="metrics-grid"></div>
+
+      <!-- Detailed Breakdown -->
+      <div class="card">
+        <div class="card-header">
+          <div class="icon" style="background:rgba(139,92,246,0.15)">📊</div>
+          <h3>详细分析</h3>
+        </div>
+        <div class="detail-breakdown" id="detail-breakdown"></div>
+      </div>
+
+      <!-- AI Label Suggestions -->
+      <div class="card">
+        <div class="card-header">
+          <div class="icon" style="background:rgba(245,158,11,0.15)">🏷️</div>
+          <h3>AI标识建议</h3>
+        </div>
+        <div class="label-cards" id="label-cards"></div>
+      </div>
+
+      <!-- Actions -->
+      <div class="card">
+        <div class="card-header">
+          <div class="icon" style="background:rgba(16,185,129,0.15)">📥</div>
+          <h3>报告导出</h3>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary" id="btn-copy-report">📋 复制报告</button>
+          <button class="btn btn-outline" id="btn-download-report">⬇️ 下载报告 (.md)</button>
+          <button class="btn btn-outline" id="btn-save-history">💾 保存到历史</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== BATCH CHECK TAB ========== -->
+  <div class="tab-panel" id="tab-batch">
+    <!-- Drop zone -->
+    <div class="drop-zone" id="drop-zone">
+      <div class="drop-icon">📂</div>
+      <div class="drop-text">拖拽 .txt / .md 文件到此处，或点击选择文件</div>
+      <input type="file" id="file-input" multiple accept=".txt,.md" style="display:none">
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div class="icon" style="background:rgba(59,130,246,0.15)">📋</div>
+        <h3>批量文本录入</h3>
+        <div class="batch-controls">
+          <button class="btn btn-outline btn-sm" id="btn-add-batch">+ 添加文本</button>
+          <button class="btn btn-outline btn-sm" id="btn-remove-batch">− 移除</button>
+          <span class="batch-count" id="batch-count">共 2 条</span>
+        </div>
+      </div>
+      <div class="batch-areas" id="batch-areas"></div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="btn-batch-check">🔎 批量检测全部</button>
+        <button class="btn btn-outline" id="btn-batch-clear">清空全部</button>
+      </div>
+    </div>
+    <div class="batch-results" id="batch-results"></div>
+  </div>
+
+  <!-- ========== HISTORY TAB ========== -->
+  <div class="tab-panel" id="tab-history">
+    <div class="card">
+      <div class="card-header">
+        <div class="icon" style="background:rgba(139,92,246,0.15)">📁</div>
+        <h3>检测历史</h3>
+        <button class="btn btn-outline btn-sm clear-btn" id="btn-clear-history" style="margin-left:auto">🗑️ 清空历史</button>
+      </div>
+      <div class="history-list" id="history-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast Container -->
+<div class="toast-container" id="toast-container"></div>
+
+<!-- Report Modal -->
+<div class="modal-overlay" id="modal-overlay" style="display:none">
+  <div class="modal">
+    <h3>📄 合规检测报告</h3>
+    <pre id="modal-content"></pre>
+    <div class="btn-group">
+      <button class="btn btn-primary" id="btn-modal-copy">📋 复制</button>
+      <button class="btn btn-outline" id="btn-modal-download">⬇️ 下载 .md</button>
+      <button class="btn btn-outline" id="btn-modal-close">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   AI内容合规检查器 - Core Engine
+   ============================================================ */
+
+// ── State ────────────────────────────────────────────
+let currentResult = null;
+let currentText = '';
+
+// ── DOM Refs ─────────────────────────────────────────
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+const singleTextarea = $('#single-textarea');
+const charCount = $('#char-count');
+const btnCheck = $('#btn-check');
+const btnClear = $('#btn-clear');
+const resultArea = $('#result-area');
+const scoreNum = $('#score-num');
+const scoreCircle = $('#score-circle');
+const riskLevel = $('#risk-level');
+const scoreDesc = $('#score-desc');
+const metricsGrid = $('#metrics-grid');
+const detailBreakdown = $('#detail-breakdown');
+const labelCards = $('#label-cards');
+const toastContainer = $('#toast-container');
+const modalOverlay = $('#modal-overlay');
+const modalContent = $('#modal-content');
+
+// ═══════════════════════════════════════════════
+// DETECTION ENGINE
+// ═══════════════════════════════════════════════
+
+function tokenize(text) {
+  // Chinese: split by characters + punctuation; English: split by whitespace
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  // Extract all meaningful tokens
+  const tokens = [];
+  // Match Chinese chars, English words, numbers
+  const regex = /[\u4e00-\u9fff]+|[a-zA-Z]+|\d+/g;
+  let match;
+  while ((match = regex.exec(cleaned)) !== null) {
+    tokens.push(match[0].toLowerCase());
+  }
+  return tokens;
+}
+
+function getSentences(text) {
+  // Split by Chinese/English sentence endings
+  return text.split(/[。！？.!?\n]+/).filter(s => s.trim().length > 5);
+}
+
+function analyzeWordFrequency(tokens) {
+  if (tokens.length === 0) return { score: 100, details: {} };
+  const freq = {};
+  tokens.forEach(t => { freq[t] = (freq[t] || 0) + 1; });
+  const total = tokens.length;
+  // Calculate normalized repetition rate
+  const repetitions = Object.values(freq).filter(c => c > 1).reduce((s, c) => s + (c - 1), 0);
+  const repRate = repetitions / total;
+  // AI tends to have higher repetition (repeats common words)
+  const score = Math.max(0, Math.min(100, 100 - repRate * 200));
+  // Top repeated words
+  const sorted = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  return { score, repRate, topWords: Object.fromEntries(sorted), uniqueRatio: new Set(tokens).size / total };
+}
+
+function analyzeRepetition(text) {
+  const sentences = getSentences(text);
+  if (sentences.length < 3) return { score: 100, details: {} };
+  // Check for phrase repetition (3-5 word n-grams)
+  const phraseFreq = {};
+  sentences.forEach(s => {
+    const words = s.split(/\s+/).filter(w => w.length > 1);
+    for (let i = 0; i <= words.length - 3; i++) {
+      const phrase = words.slice(i, i + 3).join(' ');
+      phraseFreq[phrase] = (phraseFreq[phrase] || 0) + 1;
+    }
+  });
+  const repeated = Object.values(phraseFreq).filter(c => c > 2).length;
+  const totalPhrases = Object.keys(phraseFreq).length || 1;
+  const repRate = repeated / totalPhrases;
+  const score = Math.max(0, Math.min(100, 100 - repRate * 500));
+  return { score, repeatedPhrases: repeated, totalPhrases, repRate };
+}
+
+function analyzeSentenceDiversity(text) {
+  const sentences = getSentences(text);
+  if (sentences.length < 3) return { score: 100, details: {} };
+  const lengths = sentences.map(s => s.length);
+  const mean = lengths.reduce((a, b) => a + b, 0) / lengths.length;
+  const variance = lengths.reduce((s, l) => s + (l - mean) ** 2, 0) / lengths.length;
+  const stdDev = Math.sqrt(variance);
+  const cv = stdDev / mean; // coefficient of variation
+
+  // Check sentence starters diversity
+  const starters = sentences.map(s => s.trim().slice(0, 3));
+  const uniqueStarters = new Set(starters).size;
+  const starterRatio = uniqueStarters / sentences.length;
+
+  // AI tends to have uniform sentence lengths and repetitive starters
+  const cvScore = Math.min(100, cv * 250);
+  const starterScore = starterRatio * 100;
+  const score = (cvScore * 0.4 + starterScore * 0.6);
+
+  return {
+    score: Math.max(0, Math.min(100, score)),
+    avgLength: Math.round(mean),
+    stdDev: Math.round(stdDev),
+    cv: Math.round(cv * 100) / 100,
+    uniqueStarters,
+    totalSentences: sentences.length,
+    starterRatio: Math.round(starterRatio * 100) / 100
+  };
+}
+
+function analyzeAIMarkers(text) {
+  // Common AI-generated text markers
+  const patterns = [
+    { name: '综上所述', weight: 3 },
+    { name: '总而言之', weight: 3 },
+    { name: '值得注意的是', weight: 2 },
+    { name: '不可否认', weight: 2 },
+    { name: '从某种角度来说', weight: 2 },
+    { name: '首先.*其次.*最后', weight: 5, regex: true },
+    { name: '此外.*而且.*因此', weight: 4, regex: true },
+    { name: '随着.*的发展', weight: 3, regex: true },
+    { name: '在当今.*时代', weight: 3, regex: true },
+    { name: '我们可以看出', weight: 2 },
+    { name: '总而言之', weight: 2 },
+    { name: '毫无疑问', weight: 2 },
+    { name: '众所周知', weight: 2 },
+    { name: '它不仅.*而且', weight: 3, regex: true },
+    { name: '一方面.*另一方面', weight: 4, regex: true },
+    { name: '但是.*同时', weight: 2, regex: true },
+  ];
+
+  let totalScore = 0;
+  let maxScore = 0;
+  const found = [];
+
+  patterns.forEach(p => {
+    maxScore += p.weight;
+    if (p.regex) {
+      const re = new RegExp(p.name, 'gi');
+      if (re.test(text)) {
+        totalScore += p.weight;
+        found.push(p.name);
+      }
+    } else {
+      if (text.includes(p.name)) {
+        totalScore += p.weight;
+        found.push(p.name);
+      }
+    }
+  });
+
+  const score = maxScore > 0 ? Math.max(0, 100 - (totalScore / maxScore) * 100) : 100;
+  return { score, found, totalMarkers: found.length };
+}
+
+function analyzePatternRepetition(text) {
+  // Check for paragraph-level repetition (AI tends to repeat paragraph structures)
+  const paragraphs = text.split(/\n\n+/).filter(p => p.trim().length > 20);
+  if (paragraphs.length < 3) return { score: 100 };
+
+  const lengths = paragraphs.map(p => p.length);
+  const mean = lengths.reduce((a, b) => a + b, 0) / lengths.length;
+  const variance = lengths.reduce((s, l) => s + (l - mean) ** 2, 0) / lengths.length;
+  const stdDev = Math.sqrt(variance);
+  const cv = stdDev / mean;
+
+  // Lower variation = more AI-like
+  const score = Math.max(0, Math.min(100, cv * 200));
+  return { score, paragraphCount: paragraphs.length, cv: Math.round(cv * 100) / 100 };
+}
+
+// ═══════════════════════════════════════════════
+// MAIN ANALYSIS
+// ═══════════════════════════════════════════════
+
+function analyzeText(text) {
+  const tokens = tokenize(text);
+  const wordFreq = analyzeWordFrequency(tokens);
+  const repAnalysis = analyzeRepetition(text);
+  const sentDiv = analyzeSentenceDiversity(text);
+  const aiMarkers = analyzeAIMarkers(text);
+  const patternRep = analyzePatternRepetition(text);
+
+  // Weighted composite score
+  const weights = {
+    wordFrequency: 0.20,
+    repetition: 0.20,
+    sentenceDiversity: 0.25,
+    aiMarkers: 0.20,
+    patternRepetition: 0.15
+  };
+
+  const compositeScore = Math.round(
+    wordFreq.score * weights.wordFrequency +
+    repAnalysis.score * weights.repetition +
+    sentDiv.score * weights.sentenceDiversity +
+    aiMarkers.score * weights.aiMarkers +
+    patternRep.score * weights.patternRepetition
+  );
+
+  // Clamp
+  const finalScore = Math.max(0, Math.min(100, compositeScore));
+
+  // Risk level
+  let riskLevel, riskClass, riskLabel;
+  if (finalScore < 30) { riskLevel = 'high'; riskClass = 'risk-high'; riskLabel = '⚠️ 高风险'; }
+  else if (finalScore < 55) { riskLevel = 'medium'; riskClass = 'risk-medium'; riskLabel = '⚡ 中风险'; }
+  else if (finalScore < 75) { riskLevel = 'low'; riskClass = 'risk-low'; riskLabel = '✅ 低风险'; }
+  else { riskLevel = 'minimal'; riskClass = 'risk-low'; riskLabel = '🟢 极低风险'; }
+
+  // AI probability (inverse of score, but capped)
+  const aiProbability = Math.round(Math.max(0, Math.min(100, (100 - finalScore) * 1.2)));
+
+  return {
+    score: finalScore,
+    riskLevel,
+    riskClass,
+    riskLabel,
+    aiProbability,
+    metrics: {
+      wordFrequency: { label: '词频分析', value: Math.round(wordFreq.score), detail: wordFreq },
+      repetition: { label: '重复度检测', value: Math.round(repAnalysis.score), detail: repAnalysis },
+      sentenceDiversity: { label: '句式多样性', value: Math.round(sentDiv.score), detail: sentDiv },
+      aiMarkers: { label: 'AI特征标记', value: Math.round(aiMarkers.score), detail: aiMarkers },
+      patternRepetition: { label: '段落模式', value: Math.round(patternRep.score), detail: patternRep }
+    },
+    aiMarkers: aiMarkers,
+    tokenCount: tokens.length,
+    sentenceCount: getSentences(text).length,
+    charCount: text.length,
+    timestamp: new Date().toISOString()
+  };
+}
+
+// ═══════════════════════════════════════════════
+// UI RENDERING
+// ═══════════════════════════════════════════════
+
+function getMetricColor(value) {
+  if (value >= 75) return 'var(--success)';
+  if (value >= 50) return 'var(--warning)';
+  return 'var(--danger)';
+}
+
+function getScoreColor(score) {
+  if (score >= 75) return 'var(--success)';
+  if (score >= 50) return 'var(--warning)';
+  return 'var(--danger)';
+}
+
+function renderResults(result) {
+  currentResult = result;
+
+  // Show result area
+  resultArea.classList.add('visible');
+
+  // Score circle
+  scoreNum.textContent = result.score;
+  const color = getScoreColor(result.score);
+  scoreCircle.style.background = `conic-gradient(${color} ${result.score * 3.6}deg, var(--bg-input) ${result.score * 3.6}deg)`;
+  scoreCircle.className = 'score-circle animate';
+
+  // Risk level
+  riskLevel.textContent = result.riskLabel;
+  riskLevel.className = 'risk-level ' + result.riskClass;
+
+  // Description
+  const descMap = {
+    high: '检测到较强的AI生成痕迹，建议在发布前添加明确的人工智能生成标识，以避免合规风险。',
+    medium: '部分文本显示出AI生成的典型特征，建议添加适当的AI辅助标识，降低潜在合规风险。',
+    low: '文本整体表现出较高的人类写作特征，AI生成痕迹较轻。仍建议按需添加内容来源说明。',
+    minimal: '文本几乎没有检测到AI生成痕迹，可以认定为自然人类写作内容，合规风险极低。'
+  };
+  scoreDesc.textContent = descMap[result.riskLevel] || '';
+
+  // Metrics grid
+  metricsGrid.innerHTML = '';
+  Object.entries(result.metrics).forEach(([key, metric]) => {
+    const mc = getMetricColor(metric.value);
+    metricsGrid.innerHTML += `
+      <div class="metric-card">
+        <div class="metric-label">
+          <span>${metric.label}</span>
+          <span style="color:${mc}">${metric.value}分</span>
+        </div>
+        <div class="metric-value" style="color:${mc}">${metric.value}<span style="font-size:0.7em;color:var(--text-muted)">/100</span></div>
+        <div class="metric-bar">
+          <div class="metric-bar-fill" style="width:${metric.value}%;background:${mc}"></div>
+        </div>
+      </div>`;
+  });
+
+  // Detailed breakdown
+  detailBreakdown.innerHTML = `
+    <div class="detail-item"><span class="detail-key">文本长度</span><span class="detail-val">${result.charCount.toLocaleString()} 字符</span></div>
+    <div class="detail-item"><span class="detail-key">检测词条数</span><span class="detail-val">${result.tokenCount.toLocaleString()}</span></div>
+    <div class="detail-item"><span class="detail-key">句子数量</span><span class="detail-val">${result.sentenceCount}</span></div>
+    <div class="detail-item"><span class="detail-key">AI痕迹概率</span><span class="detail-val" style="color:${getScoreColor(100 - result.aiProbability)}">${result.aiProbability}%</span></div>
+    <div class="detail-item"><span class="detail-key">唯一词比例</span><span class="detail-val">${Math.round(result.metrics.wordFrequency.detail.uniqueRatio * 100)}%</span></div>
+    <div class="detail-item"><span class="detail-key">平均句长</span><span class="detail-val">${result.metrics.sentenceDiversity.detail.avgLength} 字符</span></div>
+    <div class="detail-item"><span class="detail-key">句长变异系数</span><span class="detail-val">${result.metrics.sentenceDiversity.detail.cv}</span></div>
+    <div class="detail-item"><span class="detail-key">句式开头多样性</span><span class="detail-val">${Math.round(result.metrics.sentenceDiversity.detail.starterRatio * 100)}%</span></div>
+    <div class="detail-item"><span class="detail-key">重复短语数</span><span class="detail-val">${result.metrics.repetition.detail.repeatedPhrases}</span></div>
+    <div class="detail-item"><span class="detail-key">段落数</span><span class="detail-val">${result.metrics.patternRepetition.detail.paragraphCount}</span></div>
+    <div class="detail-item"><span class="detail-key">检测时间</span><span class="detail-val">${new Date(result.timestamp).toLocaleString('zh-CN')}</span></div>
+  `;
+
+  // AI Label suggestions
+  renderLabels(result);
+}
+
+function renderLabels(result) {
+  const labels = [];
+
+  // Explicit label (always recommended when score < 60)
+  if (result.score < 60) {
+    const explicitLabels = [
+      '本内容由人工智能（AI）生成，请谨慎甄别。',
+      '【AI生成声明】本文由人工智能技术辅助创作，内容仅供参考，不代表平台立场。',
+      '⚠️ AI生成内容 · 本文内容由人工智能模型自动生成，可能存在不准确之处，请读者自行判断。'
+    ];
+    const label = explicitLabels[Math.floor(Math.random() * explicitLabels.length)];
+    labels.push({
+      type: 'explicit',
+      title: '显式AI标识（推荐）',
+      icon: '🏷️',
+      iconBg: 'rgba(239,68,68,0.15)',
+      text: label,
+      desc: '根据合规要求，AI生成内容建议在显著位置添加此标识。适用于微信公众平台、知乎、小红书等。'
+    });
+  }
+
+  // Implicit watermark suggestion
+  if (result.score < 75) {
+    const watermarkText = `[AI辅助创作 | ${new Date().toISOString().slice(0, 10)}]`;
+    labels.push({
+      type: 'watermark',
+      title: '隐式水印标识',
+      icon: '💧',
+      iconBg: 'rgba(59,130,246,0.15)',
+      text: watermarkText,
+      desc: '轻量级水印标识，适合放在文末或作者简介区域，降低用户突兀感。'
+    });
+  }
+
+  // Platform-specific suggestions
+  const platformLabel = result.score < 50
+    ? '此内容AI生成痕迹较明显，建议在标题或文首标注 #AI生成 标签。部分平台（如抖音、小红书）要求前置标识。'
+    : result.score < 70
+    ? '建议在文末注明"本文部分内容由AI辅助生成"。各平台对AI内容标识要求略有不同。'
+    : '当前合规风险较低，可不添加强制标识。但建议保留内容创作记录以备审核。';
+  labels.push({
+    type: 'platform',
+    title: '多平台合规建议',
+    icon: '📱',
+    iconBg: 'rgba(16,185,129,0.15)',
+    text: platformLabel,
+    desc: '综合微信、抖音、小红书、知乎等平台的最新合规要求。'
+  });
+
+  labelCards.innerHTML = labels.map((l, i) => `
+    <div class="label-card">
+      <div class="label-icon" style="background:${l.iconBg}">${l.icon}</div>
+      <div class="label-content">
+        <div class="label-title">${l.title}</div>
+        <div class="label-text">${l.text}</div>
+        <div style="color:var(--text-muted);font-size:0.8rem;margin-top:6px">${l.desc}</div>
+        <button class="btn btn-outline btn-sm copy-btn" data-copy="${l.text.replace(/"/g,'&quot;')}">📋 复制</button>
+      </div>
+    </div>
+  `).join('');
+
+  // Bind copy buttons
+  labelCards.querySelectorAll('.copy-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const text = btn.dataset.copy;
+      copyToClipboard(text);
+      showToast('已复制标识文本', 'success');
+    });
+  });
+}
+
+// ═══════════════════════════════════════════════
+// REPORT GENERATION
+// ═══════════════════════════════════════════════
+
+function generateReport(result, text) {
+  const r = result;
+  const timestamp = new Date(r.timestamp).toLocaleString('zh-CN');
+  const preview = text.slice(0, 200).replace(/\n/g, ' ') + (text.length > 200 ? '...' : '');
+
+  return `# AI内容合规检测报告
+
+---
+
+## 📊 检测概要
+
+| 项目 | 详情 |
+|------|------|
+| 检测时间 | ${timestamp} |
+| 合规评分 | **${r.score}/100** |
+| 风险等级 | ${r.riskLabel} |
+| AI痕迹概率 | ${r.aiProbability}% |
+
+---
+
+## 📈 维度得分
+
+| 检测维度 | 得分 | 说明 |
+|----------|------|------|
+| 词频分析 | ${r.metrics.wordFrequency.value}/100 | 检测词语重复使用频率 |
+| 重复度检测 | ${r.metrics.repetition.value}/100 | 检测短语和句式重复 |
+| 句式多样性 | ${r.metrics.sentenceDiversity.value}/100 | 检测句子结构变化 |
+| AI特征标记 | ${r.metrics.aiMarkers.value}/100 | 检测常见AI用语模式 |
+| 段落模式 | ${r.metrics.patternRepetition.value}/100 | 检测段落结构变化 |
+
+---
+
+## 📝 文本详情
+
+- 文本长度：${r.charCount} 字符
+- 检测词条：${r.tokenCount} 个
+- 句子数量：${r.sentenceCount} 句
+- 唯一词比例：${Math.round(r.metrics.wordFrequency.detail.uniqueRatio * 100)}%
+- 平均句长：${r.metrics.sentenceDiversity.detail.avgLength} 字符
+- 句长变异系数：${r.metrics.sentenceDiversity.detail.cv}
+- 句式开头多样性：${Math.round(r.metrics.sentenceDiversity.detail.starterRatio * 100)}%
+
+---
+
+## 🏷️ AI标识建议
+
+${r.score < 60 ? '- **强烈建议**：添加显式AI生成内容标识\n- 建议标识位置：文首或标题区域' : ''}
+${r.score < 75 ? '- **建议**：添加隐式AI辅助创作水印\n- 建议标识位置：文末或作者简介' : ''}
+${r.score >= 75 ? '- **合规风险较低**，无需强制添加AI标识\n- 建议保留内容创作记录以备审核' : ''}
+
+---
+
+## 📋 检测样本预览
+
+> ${preview}
+
+---
+
+*本报告由 AI内容合规检查器 自动生成 | 仅供参考，不构成法律建议*
+`;
+}
+
+function copyToClipboard(text) {
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(text);
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  }
+}
+
+function downloadFile(content, filename) {
+  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ═══════════════════════════════════════════════
+// HISTORY MANAGEMENT
+// ═══════════════════════════════════════════════
+
+function getHistory() {
+  try {
+    return JSON.parse(localStorage.getItem('ai-compliance-history') || '[]');
+  } catch { return []; }
+}
+
+function saveHistory(entry) {
+  const history = getHistory();
+  history.unshift({ ...entry, id: Date.now() });
+  if (history.length > 50) history.length = 50; // keep max 50
+  localStorage.setItem('ai-compliance-history', JSON.stringify(history));
+  renderHistory();
+}
+
+function renderHistory() {
+  const history = getHistory();
+  const list = $('#history-list');
+
+  if (history.length === 0) {
+    list.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">📭</div>
+        <p>暂无检测记录</p>
+        <p style="font-size:0.8rem;margin-top:4px">检测完成后点击"保存到历史"即可在此查看</p>
+      </div>`;
+    return;
+  }
+
+  list.innerHTML = history.map((item, i) => `
+    <div class="history-item" data-id="${item.id}">
+      <div class="hist-score" style="background:conic-gradient(${getScoreColor(item.score)} ${item.score*3.6}deg,var(--bg-input) ${item.score*3.6}deg);color:${getScoreColor(item.score)}">
+        ${item.score}
+      </div>
+      <div class="hist-info">
+        <div class="hist-preview">${item.preview || '无预览'}</div>
+        <div class="hist-meta">${new Date(item.timestamp).toLocaleString('zh-CN')} · ${item.charCount}字 · ${item.riskLabel}</div>
+      </div>
+      <div class="hist-actions">
+        <button class="btn btn-outline btn-sm view-hist">查看</button>
+        <button class="btn btn-outline btn-sm del-hist" style="color:var(--danger)">删除</button>
+      </div>
+    </div>
+  `).join('');
+
+  // Event delegation
+  list.querySelectorAll('.view-hist').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const id = parseInt(e.target.closest('.history-item').dataset.id);
+      const entry = history.find(h => h.id === id);
+      if (entry) {
+        currentText = entry.text || '';
+        renderResults(entry.result);
+        singleTextarea.value = currentText;
+        charCount.textContent = currentText.length;
+        switchTab('single');
+        resultArea.scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+  });
+
+  list.querySelectorAll('.del-hist').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const id = parseInt(e.target.closest('.history-item').dataset.id);
+      const filtered = history.filter(h => h.id !== id);
+      localStorage.setItem('ai-compliance-history', JSON.stringify(filtered));
+      renderHistory();
+      showToast('已删除记录', 'success');
+    });
+  });
+}
+
+// ═══════════════════════════════════════════════
+// BATCH MODE
+// ═══════════════════════════════════════════════
+
+let batchCount = 2;
+
+function renderBatchAreas() {
+  const container = $('#batch-areas');
+  const existingValues = [];
+  container.querySelectorAll('textarea').forEach(ta => existingValues.push(ta.value));
+
+  container.innerHTML = '';
+  for (let i = 0; i < batchCount; i++) {
+    container.innerHTML += `
+      <div class="batch-area-item">
+        <textarea placeholder="文本 ${i + 1} - 在此粘贴或拖拽内容..." maxlength="50000" data-index="${i}">${existingValues[i] || ''}</textarea>
+      </div>`;
+  }
+  $('#batch-count').textContent = `共 ${batchCount} 条`;
+}
+
+function checkBatch() {
+  const areas = $$('#batch-areas textarea');
+  const results = [];
+  areas.forEach(ta => {
+    const text = ta.value.trim();
+    if (text.length >= 50) {
+      const result = analyzeText(text);
+      results.push({ index: ta.dataset.index, text: text.slice(0, 100), result });
+    }
+  });
+
+  const container = $('#batch-results');
+  if (results.length === 0) {
+    container.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><p>没有足够长度的文本可以检测（至少50字符）</p></div>';
+    return;
+  }
+
+  container.innerHTML = results.map(r => `
+    <div class="batch-result-item">
+      <span class="batch-idx">#${parseInt(r.index)+1}</span>
+      <div class="mini-score" style="background:conic-gradient(${getScoreColor(r.result.score)} ${r.result.score*3.6}deg,var(--bg-input) ${r.result.score*3.6}deg);color:${getScoreColor(r.result.score)}">
+        ${r.result.score}
+      </div>
+      <div class="batch-info">
+        <div style="font-weight:600;font-size:0.9rem">${r.result.riskLabel}</div>
+        <div class="batch-preview">${r.text}...</div>
+      </div>
+      <span class="batch-risk ${r.result.riskClass}">AI痕迹 ${r.result.aiProbability}%</span>
+    </div>
+  `).join('');
+  container.scrollIntoView({ behavior: 'smooth' });
+
+  // Also save to history
+  results.forEach(r => {
+    saveHistory({
+      score: r.result.score,
+      riskLabel: r.result.riskLabel,
+      result: r.result,
+      text: r.text,
+      charCount: r.result.charCount,
+      preview: r.text.slice(0, 80),
+      timestamp: r.result.timestamp
+    });
+  });
+  showToast(`已完成 ${results.length} 条文本检测`, 'success');
+}
+
+// ═══════════════════════════════════════════════
+// TOAST SYSTEM
+// ═══════════════════════════════════════════════
+
+function showToast(message, type = '') {
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.textContent = message;
+  toastContainer.appendChild(toast);
+  setTimeout(() => {
+    toast.style.animation = 'slideOut 0.3s ease forwards';
+    setTimeout(() => toast.remove(), 300);
+  }, 2500);
+}
+
+// ═══════════════════════════════════════════════
+// TAB SWITCHING
+// ═══════════════════════════════════════════════
+
+function switchTab(tabName) {
+  $$('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+  $$('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tabName}`));
+  if (tabName === 'history') renderHistory();
+}
+
+// ═══════════════════════════════════════════════
+// EVENT HANDLERS
+// ═══════════════════════════════════════════════
+
+// Tab clicks
+$$('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
+// Textarea input
+singleTextarea.addEventListener('input', () => {
+  const len = singleTextarea.value.length;
+  charCount.textContent = len.toLocaleString();
+  btnCheck.disabled = len < 50;
+  btnClear.disabled = len === 0;
+});
+
+// Check button
+btnCheck.addEventListener('click', () => {
+  currentText = singleTextarea.value.trim();
+  if (currentText.length < 50) {
+    showToast('请至少输入50个字符', 'error');
+    return;
+  }
+  const result = analyzeText(currentText);
+  renderResults(result);
+  resultArea.scrollIntoView({ behavior: 'smooth' });
+});
+
+// Clear button
+btnClear.addEventListener('click', () => {
+  singleTextarea.value = '';
+  charCount.textContent = '0';
+  btnCheck.disabled = true;
+  btnClear.disabled = true;
+  resultArea.classList.remove('visible');
+  currentResult = null;
+});
+
+// Report actions
+$('#btn-copy-report').addEventListener('click', () => {
+  if (!currentResult) return;
+  const report = generateReport(currentResult, currentText);
+  copyToClipboard(report);
+  showToast('报告已复制到剪贴板', 'success');
+});
+
+$('#btn-download-report').addEventListener('click', () => {
+  if (!currentResult) return;
+  const report = generateReport(currentResult, currentText);
+  downloadFile(report, `ai-compliance-report-${Date.now()}.md`);
+  showToast('报告已下载', 'success');
+});
+
+$('#btn-save-history').addEventListener('click', () => {
+  if (!currentResult) return;
+  saveHistory({
+    score: currentResult.score,
+    riskLabel: currentResult.riskLabel,
+    result: currentResult,
+    text: currentText,
+    charCount: currentResult.charCount,
+    preview: currentText.slice(0, 80),
+    timestamp: currentResult.timestamp
+  });
+  showToast('已保存到检测历史', 'success');
+});
+
+// Modal
+$('#btn-modal-close').addEventListener('click', () => {
+  modalOverlay.style.display = 'none';
+});
+$('#btn-modal-copy').addEventListener('click', () => {
+  copyToClipboard(modalContent.textContent);
+  showToast('已复制到剪贴板', 'success');
+});
+$('#btn-modal-download').addEventListener('click', () => {
+  downloadFile(modalContent.textContent, `ai-compliance-report-${Date.now()}.md`);
+  showToast('报告已下载', 'success');
+});
+modalOverlay.addEventListener('click', (e) => {
+  if (e.target === modalOverlay) modalOverlay.style.display = 'none';
+});
+
+// Batch events
+$('#btn-add-batch').addEventListener('click', () => {
+  if (batchCount < 10) { batchCount++; renderBatchAreas(); }
+});
+$('#btn-remove-batch').addEventListener('click', () => {
+  if (batchCount > 1) { batchCount--; renderBatchAreas(); }
+});
+$('#btn-batch-check').addEventListener('click', checkBatch);
+$('#btn-batch-clear').addEventListener('click', () => {
+  $$('#batch-areas textarea').forEach(ta => ta.value = '');
+  $('#batch-results').innerHTML = '';
+});
+
+// File drop zone
+const dropZone = $('#drop-zone');
+const fileInput = $('#file-input');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropZone.classList.add('dragover');
+});
+dropZone.addEventListener('dragleave', () => {
+  dropZone.classList.remove('dragover');
+});
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  handleFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', () => {
+  handleFiles(fileInput.files);
+});
+
+async function handleFiles(files) {
+  for (const file of files) {
+    if (!file.name.endsWith('.txt') && !file.name.endsWith('.md')) {
+      showToast(`跳过不支持的文件: ${file.name}`, 'error');
+      continue;
+    }
+    const text = await file.text();
+    if (text.length < 50) {
+      showToast(`文件内容太短: ${file.name}`, 'error');
+      continue;
+    }
+    // Add to batch areas
+    if (batchCount < 10) batchCount++;
+    renderBatchAreas();
+    const lastTA = $$('#batch-areas textarea');
+    lastTA[lastTA.length - 1].value = text;
+    showToast(`已加载: ${file.name}`, 'success');
+  }
+}
+
+// History clear
+$('#btn-clear-history').addEventListener('click', () => {
+  if (confirm('确定要清空所有检测历史吗？此操作不可恢复。')) {
+    localStorage.removeItem('ai-compliance-history');
+    renderHistory();
+    showToast('历史已清空', 'success');
+  }
+});
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+
+renderBatchAreas();
+renderHistory();
+
+console.log('🛡️ AI内容合规检查器已就绪');
+console.log('━━━━━━━━━━━━━━━━━━━━');
+console.log('功能模块:');
+console.log('  ✅ 文本AI痕迹检测引擎');
+console.log('  ✅ 合规评分算法 (0-100)');
+console.log('  ✅ AI标识建议生成');
+console.log('  ✅ 报告导出 (复制/下载)');
+console.log('  ✅ localStorage历史记录');
+console.log('  ✅ 批量文本检测');
+console.log('  ✅ 拖拽文件上传');
+console.log('━━━━━━━━━━━━━━━━━━━━');
+</script>
+</body>
+</html>
